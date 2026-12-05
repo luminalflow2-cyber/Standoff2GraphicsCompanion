@@ -35,15 +35,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.11.1"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android build tools
+      - name: Install Android SDK packages
         run: |
           sdkmanager --install \
             "platforms;android-36" \
@@ -52,7 +44,8 @@ jobs:
             "cmake;3.22.1"
 
       - name: Build APK
-        run: gradle -p src assembleDebug
+        run: |
+          gradle -p src assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
