@@ -19,25 +19,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find and extract project ZIP
+      - name: Extract project
         run: |
           ARCHIVE=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
-          if [ -z "$ARCHIVE" ]; then
-            echo "Project ZIP not found"
-            exit 1
-          fi
+          test -n "$ARCHIVE"
           mkdir -p src
           unzip -q "$ARCHIVE" -d src
 
-      - name: Set up Java 17
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install Android SDK packages
         run: |
-          sdkmanager --install \
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             "platforms;android-36" \
             "build-tools;36.0.0" \
             "ndk;27.2.12479018" \
