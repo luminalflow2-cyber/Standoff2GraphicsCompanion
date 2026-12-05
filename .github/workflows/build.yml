@@ -1,62 +1,70 @@
 
-name: Build Android APK
+name: Создать Android APK
 
 on:
-  workflow_dispatch:
   push:
-    paths:
-      - "*.zip"
-      - ".github/workflows/build.yml"
-
-permissions:
-  contents: read
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-
     steps:
-      - name: Checkout repository
+      - name: Скачать репозиторий
         uses: actions/checkout@v4
 
-      - name: Extract project
+      - name: Найти Android SDK
+        shell: bash
         run: |
-          ARCHIVE=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
-          if [ -z "$ARCHIVE" ]; then
-            echo "ZIP not found"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found"
+            find "$ANDROID_HOME" -name sdkmanager -type f
             exit 1
           fi
-          mkdir -p src
-          unzip -q "$ARCHIVE" -d src
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          "$SDKMANAGER" --version
 
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install SDK packages
+      - name: Установить Android SDK компоненты
+        shell: bash
         run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
-          test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install \
-            "platforms;android-36" \
-            "build-tools;36.0.0" \
-            "ndk;27.2.12479018" \
-            "cmake;3.22.1"
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
-      - name: Build APK
+      - name: Установить Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Распаковать Android-проект
+        shell: bash
         run: |
-          gradle -p src assembleDebug
+          mkdir -p src
+          ARCHIVE="$(find . -maxdepth 1 -name '*.zip' -print -quit)"
+          if [ -z "$ARCHIVE" ]; then
+            echo "ZIP archive not found in repository root"
+            exit 1
+          fi
+          unzip -q "$ARCHIVE" -d src
+          PROJECT_DIR="$(find src -name settings.gradle.kts -printf '%h\n' | head -n 1)"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "settings.gradle.kts not found in ZIP"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Upload APK
+      - name: Собрать APK
+        shell: bash
+        run: |
+          cd "$PROJECT_DIR"
+          gradle --no-daemon assembleDebug
+
+      - name: Сохранить APK
         uses: actions/upload-artifact@v4
         with:
-          name: GraphicsCompanion-APK
-          path: src/app/build/outputs/apk/debug/app-debug.apk
+          name: Standoff2GraphicsCompanion-debug
+          path: src/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
